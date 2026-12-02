@@ -1,0 +1,2593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FreePascal Wasm IDE — Pascal to WebAssembly Compiler</title>
+  <style>
+    :root {
+      --bg-app: #ffffff;
+      --bg-chrome: #f6f8fa;
+      --bg-toolbar: #f0f3f6;
+      --bg-hover: #e6ebf1;
+      --bg-active: #dce6f5;
+      --border: #d0d7de;
+      --border-strong: #b6c0ca;
+      --text-main: #1f2328;
+      --text-muted: #59636e;
+      --accent: #0969da;
+      --accent-hover: #0550ae;
+      --success: #1a7f37;
+      --success-bg: #dafbe1;
+      --error: #cf222e;
+      --error-bg: #ffebe9;
+      --warn: #9a6700;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: "JetBrains Mono", "Fira Code", "Cascadia Code", Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg-app);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      overflow: hidden;
+    }
+
+    .ide-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      background: var(--bg-app);
+    }
+
+    /* Classic Free Pascal / Lazarus-inspired Top Menu & Title Bar */
+    .titlebar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 12px;
+      background: var(--bg-chrome);
+      border-bottom: 1px solid var(--border);
+      user-select: none;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 14px;
+      color: var(--text-main);
+    }
+
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--accent);
+      color: #ffffff;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 4px;
+      letter-spacing: 0.4px;
+    }
+
+    .brand-sub {
+      font-weight: 400;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .shortcut-hints {
+      display: flex;
+      gap: 12px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .kbd {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-bottom-width: 2px;
+      border-radius: 3px;
+      padding: 1px 5px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-main);
+    }
+
+    /* Toolbar */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      background: var(--bg-toolbar);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .toolbar-divider {
+      width: 1px;
+      height: 22px;
+      background: var(--border-strong);
+      margin: 0 4px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-main);
+      background: #ffffff;
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--bg-hover);
+      border-color: #8c959f;
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .btn-run {
+      background: var(--success);
+      border-color: var(--success);
+      color: #ffffff;
+    }
+
+    .btn-run:hover:not(:disabled) {
+      background: #14632b;
+      border-color: #14632b;
+    }
+
+    select.example-select {
+      padding: 5px 8px;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      color: var(--text-main);
+      background: #ffffff;
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      cursor: pointer;
+      min-width: 220px;
+    }
+
+    .example-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      align-items: center;
+    }
+
+    .pill-btn {
+      padding: 3px 8px;
+      font-size: 11px;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+
+    .pill-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    .pill-btn.active {
+      background: var(--bg-active);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    /* Main Workspace Split */
+    .workspace {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      background: #ffffff;
+    }
+
+    .editor-pane {
+      flex: 1.25;
+      display: flex;
+      flex-direction: column;
+      min-width: 300px;
+      border-right: 1px solid var(--border);
+      background: #ffffff;
+    }
+
+    .pane-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      height: 32px;
+      background: var(--bg-chrome);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      user-select: none;
+    }
+
+    .file-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 12px;
+      background: #ffffff;
+      border-right: 1px solid var(--border);
+      border-top: 2px solid var(--accent);
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      margin-left: -10px;
+    }
+
+    /* Code Editor with Line Numbers & Syntax Highlight Overlay */
+    .editor-container {
+      position: relative;
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      background: #ffffff;
+      overflow: hidden;
+    }
+
+    .gutter {
+      width: 48px;
+      padding: 12px 8px 12px 4px;
+      background: #fafbfc;
+      border-right: 1px solid var(--border);
+      color: #8c959f;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 20px;
+      text-align: right;
+      user-select: none;
+      overflow: hidden;
+      white-space: pre;
+    }
+
+    .code-area-wrap {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      background: #ffffff;
+      overflow: hidden;
+    }
+
+    .code-highlight,
+    .code-input {
+      position: absolute;
+      inset: 0;
+      margin: 0;
+      padding: 12px 14px;
+      border: 0;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 20px;
+      letter-spacing: 0;
+      tab-size: 2;
+      white-space: pre;
+      overflow: auto;
+      word-wrap: normal;
+    }
+
+    .code-highlight {
+      pointer-events: none;
+      color: var(--text-main);
+      background: #ffffff;
+      z-index: 1;
+    }
+
+    .code-input {
+      background: transparent;
+      color: transparent;
+      caret-color: #1f2328;
+      resize: none;
+      outline: none;
+      z-index: 2;
+    }
+
+    .code-input::selection {
+      background: rgba(9, 105, 218, 0.18);
+    }
+
+    /* Pascal Syntax Highlighting (Light / Free Pascal Classic Inspired) */
+    .tok-kw { color: #0550ae; font-weight: 700; }
+    .tok-type { color: #8250df; font-weight: 600; }
+    .tok-builtin { color: #0a3069; font-weight: 600; }
+    .tok-str { color: #0a3069; background: #f3f8ff; }
+    .tok-num { color: #1a7f37; }
+    .tok-comment { color: #6e7781; font-style: italic; }
+    .tok-op { color: #953800; }
+
+    /* Right / Output & Wasm Inspector Pane */
+    .output-pane {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 300px;
+      background: #ffffff;
+    }
+
+    .tab-bar {
+      display: flex;
+      align-items: center;
+      height: 32px;
+      background: var(--bg-chrome);
+      border-bottom: 1px solid var(--border);
+      padding: 0 6px;
+      gap: 2px;
+      user-select: none;
+    }
+
+    .tab-btn {
+      height: 31px;
+      padding: 0 12px;
+      border: 1px solid transparent;
+      border-bottom: 0;
+      background: transparent;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      cursor: pointer;
+      border-radius: 4px 4px 0 0;
+    }
+
+    .tab-btn:hover {
+      color: var(--text-main);
+      background: rgba(0, 0, 0, 0.03);
+    }
+
+    .tab-btn.active {
+      background: #ffffff;
+      color: var(--text-main);
+      font-weight: 600;
+      border-color: var(--border);
+      border-top: 2px solid var(--accent);
+    }
+
+    .tab-spacer {
+      flex: 1;
+    }
+
+    .compile-badge {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      padding: 2px 8px;
+      border-radius: 10px;
+      background: var(--bg-toolbar);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+    }
+
+    .compile-badge.ok {
+      background: var(--success-bg);
+      color: var(--success);
+      border-color: #aceebb;
+    }
+
+    .compile-badge.err {
+      background: var(--error-bg);
+      color: var(--error);
+      border-color: #ffcecb;
+    }
+
+    .panel-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: #ffffff;
+    }
+
+    .tab-panel {
+      display: none;
+      flex: 1;
+      min-height: 0;
+      flex-direction: column;
+    }
+
+    .tab-panel.active {
+      display: flex;
+    }
+
+    /* Output Box */
+    .output-box {
+      flex: 1;
+      margin: 0;
+      padding: 12px 14px;
+      overflow: auto;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.55;
+      background: #ffffff;
+      color: var(--text-main);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .out-line-sys {
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    .out-line-ok {
+      color: var(--success);
+      font-weight: 600;
+    }
+
+    .out-line-err {
+      color: var(--error);
+      background: var(--error-bg);
+      display: block;
+      padding: 4px 8px;
+      border-left: 3px solid var(--error);
+      border-radius: 2px;
+      margin: 4px 0;
+    }
+
+    .out-line-stdout {
+      color: #1f2328;
+    }
+
+    /* Compiler Messages Box (bottom of output pane) */
+    .messages-box {
+      height: 125px;
+      border-top: 1px solid var(--border);
+      background: #fafbfc;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .messages-header {
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--bg-chrome);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .messages-list {
+      flex: 1;
+      overflow: auto;
+      padding: 6px 10px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.5;
+    }
+
+    .msg-item {
+      padding: 1px 0;
+    }
+
+    .msg-item.err { color: var(--error); }
+    .msg-item.ok { color: var(--success); }
+    .msg-item.info { color: var(--text-muted); }
+
+    /* WAT & Hex views */
+    .inspector-pre {
+      flex: 1;
+      margin: 0;
+      padding: 12px 14px;
+      overflow: auto;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.5;
+      background: #ffffff;
+      color: #24292f;
+      white-space: pre;
+    }
+
+    /* Status Bar */
+    .statusbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 12px;
+      background: var(--bg-chrome);
+      border-top: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--text-muted);
+      user-select: none;
+    }
+
+    .status-left, .status-right {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    @media (max-width: 900px) {
+      .workspace {
+        flex-direction: column;
+      }
+      .editor-pane {
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+        min-height: 45%;
+      }
+      .shortcut-hints {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="ide-shell">
+    <!-- Top Title Bar -->
+    <div class="titlebar">
+      <div class="brand">
+        <span class="brand-badge">FPC → WASM</span>
+        <span>FreePascal Wasm IDE</span>
+        <span class="brand-sub">In-Browser Pascal-to-WebAssembly Compiler &amp; Runtime</span>
+      </div>
+      <div class="shortcut-hints">
+        <span><span class="kbd">Ctrl</span>+<span class="kbd">Enter</span> Compile &amp; Run</span>
+        <span><span class="kbd">F9</span> Compile Only</span>
+      </div>
+    </div>
+
+    <!-- Toolbar -->
+    <div class="toolbar">
+      <div class="toolbar-group">
+        <button id="btnRun" class="btn btn-run" title="Compile to WebAssembly and Execute (Ctrl+Enter)">
+          ▶ Compile &amp; Run
+        </button>
+        <button id="btnCompile" class="btn btn-primary" title="Compile Pascal to WebAssembly binary (F9)">
+          ⚙ Compile Wasm
+        </button>
+        <button id="btnDownload" class="btn" disabled title="Download compiled .wasm binary">
+          ⬇ Download .wasm
+        </button>
+        <button id="btnClear" class="btn" title="Clear output console">
+          ✕ Clear Output
+        </button>
+      </div>
+
+      <div class="toolbar-divider"></div>
+
+      <div class="toolbar-group">
+        <label for="exampleSelect" style="font-size:12px;color:var(--text-muted);font-weight:500;">Examples:</label>
+        <select id="exampleSelect" class="example-select"></select>
+      </div>
+
+      <div class="example-pills" id="examplePills"></div>
+    </div>
+
+    <!-- Main IDE Workspace -->
+    <div class="workspace">
+      <!-- Left: Free Pascal Editor -->
+      <section class="editor-pane">
+        <div class="pane-header">
+          <div class="file-tab">
+            <span>📄</span>
+            <span id="currentFileName">program.pas</span>
+          </div>
+          <span style="font-weight:400;font-size:11px;">Syntax: Mini Free Pascal (integer, real, boolean, functions, loops)</span>
+        </div>
+
+        <div class="editor-container">
+          <div id="gutter" class="gutter">1</div>
+          <div class="code-area-wrap">
+            <pre id="codeHighlight" class="code-highlight" aria-hidden="true"></pre>
+            <textarea
+              id="codeInput"
+              class="code-input"
+              spellcheck="false"
+              autocomplete="off"
+              autocapitalize="off"
+            ></textarea>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Output Box & WebAssembly Inspector -->
+      <section class="output-pane">
+        <div class="tab-bar">
+          <button class="tab-btn active" data-tab="tab-output">Output Box</button>
+          <button class="tab-btn" data-tab="tab-wat">Generated WAT</button>
+          <button class="tab-btn" data-tab="tab-hex">.wasm Hex Dump</button>
+          <div class="tab-spacer"></div>
+          <span id="compileBadge" class="compile-badge">Ready</span>
+        </div>
+
+        <div class="panel-body">
+          <!-- Tab 1: Output Box -->
+          <div id="tab-output" class="tab-panel active">
+            <div id="outputBox" class="output-box"><span class="out-line-sys">Welcome to FreePascal Wasm IDE.
+Click "▶ Compile & Run" or press Ctrl+Enter to compile Pascal into WebAssembly and execute it.</span></div>
+
+            <div class="messages-box">
+              <div class="messages-header">
+                <span>Compiler Messages</span>
+                <span id="wasmStats">No binary built yet</span>
+              </div>
+              <div id="messagesList" class="messages-list">
+                <div class="msg-item info">Target architecture: wasm32 (WebAssembly MVP + f64)</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 2: WAT -->
+          <div id="tab-wat" class="tab-panel">
+            <pre id="watView" class="inspector-pre">; Compile a program to inspect the generated WebAssembly Text (WAT).</pre>
+          </div>
+
+          <!-- Tab 3: Hex Dump -->
+          <div id="tab-hex" class="tab-panel">
+            <pre id="hexView" class="inspector-pre">; Compile a program to inspect the raw .wasm binary bytes.</pre>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Status Bar -->
+    <div class="statusbar">
+      <div class="status-left">
+        <span id="cursorPos">Ln 1, Col 1</span>
+        <span id="lineCount">1 lines</span>
+        <span>Encoding: UTF-8</span>
+      </div>
+      <div class="status-right">
+        <span id="statusCompiler">Target: WebAssembly (.wasm)</span>
+        <span>Runtime: Browser WebAssembly Engine</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. CODE EXAMPLES
+    // =========================================================================
+    const EXAMPLES = [
+      {
+        id: 'hello',
+        name: '1. Hello World & Math',
+        file: 'hello.pas',
+        code: `program HelloWorld;
+
+var
+  a, b, sum: integer;
+  ratio: real;
+  ok: boolean;
+
+begin
+  writeln('=== Free Pascal -> WebAssembly ===');
+  a := 18;
+  b := 24;
+  sum := a + b;
+  ratio := b / a;
+  ok := sum > 30;
+
+  writeln('a = ', a, ', b = ', b);
+  writeln('a + b = ', sum);
+  writeln('b / a = ', ratio);
+  writeln('sum > 30 is ', ok);
+end.`
+      },
+      {
+        id: 'fibonacci',
+        name: '2. Fibonacci Sequence',
+        file: 'fibonacci.pas',
+        code: `program FibonacciDemo;
+
+var
+  i: integer;
+
+function FibIterative(n: integer): integer;
+var
+  a, b, temp, k: integer;
+begin
+  if n <= 1 then
+  begin
+    Result := n;
+    exit;
+  end;
+  a := 0;
+  b := 1;
+  for k := 2 to n do
+  begin
+    temp := a + b;
+    a := b;
+    b := temp;
+  end;
+  Result := b;
+end;
+
+function FibRecursive(n: integer): integer;
+begin
+  if n <= 1 then
+    FibRecursive := n
+  else
+    FibRecursive := FibRecursive(n - 1) + FibRecursive(n - 2);
+end;
+
+begin
+  writeln('Fibonacci Numbers (0..15) compiled to Wasm:');
+  for i := 0 to 15 do
+    writeln('  F(', i, ') = ', FibIterative(i));
+
+  writeln('');
+  writeln('Recursive check F(12) = ', FibRecursive(12));
+end.`
+      },
+      {
+        id: 'primes',
+        name: '3. Prime Number Finder',
+        file: 'primes.pas',
+        code: `program PrimeFinder;
+
+var
+  num, count: integer;
+
+function IsPrime(n: integer): boolean;
+var
+  d: integer;
+begin
+  if n < 2 then
+  begin
+    Result := false;
+    exit;
+  end;
+  if n = 2 then
+  begin
+    Result := true;
+    exit;
+  end;
+  if (n mod 2) = 0 then
+  begin
+    Result := false;
+    exit;
+  end;
+  d := 3;
+  while (d * d) <= n do
+  begin
+    if (n mod d) = 0 then
+    begin
+      Result := false;
+      exit;
+    end;
+    d := d + 2;
+  end;
+  Result := true;
+end;
+
+begin
+  writeln('Prime numbers between 1 and 100:');
+  count := 0;
+  for num := 1 to 100 do
+  begin
+    if IsPrime(num) then
+    begin
+      write(num, ' ');
+      count := count + 1;
+      if (count mod 10) = 0 then
+        writeln('');
+    end;
+  end;
+  writeln('');
+  writeln('Total primes found: ', count);
+end.`
+      },
+      {
+        id: 'pi',
+        name: '4. Pi Approximation (f64)',
+        file: 'pi_calc.pas',
+        code: `program PiApproximation;
+
+var
+  k, terms: integer;
+  piEst, sign, denom: real;
+
+begin
+  { Nilakantha series: pi = 3 + 4/(2*3*4) - 4/(4*5*6) + ... }
+  terms := 10000;
+  piEst := 3.0;
+  sign := 1.0;
+
+  for k := 1 to terms do
+  begin
+    denom := (2.0 * k) * (2.0 * k + 1.0) * (2.0 * k + 2.0);
+    piEst := piEst + sign * (4.0 / denom);
+    sign := -sign;
+  end;
+
+  writeln('Nilakantha Series (', terms, ' iterations):');
+  writeln('Estimated Pi = ', piEst);
+end.`
+      },
+      {
+        id: 'factorial',
+        name: '5. Factorial & Repeat Loop',
+        file: 'factorial.pas',
+        code: `program FactorialAndRepeat;
+
+var
+  n: integer;
+
+function Factorial(x: integer): integer;
+begin
+  if x <= 1 then
+    Result := 1
+  else
+    Result := x * Factorial(x - 1);
+end;
+
+procedure PrintRow(val: integer);
+begin
+  writeln('  ', val, '! = ', Factorial(val));
+end;
+
+begin
+  writeln('Factorials using recursion & repeat..until:');
+  n := 1;
+  repeat
+    PrintRow(n);
+    n := n + 1;
+  until n > 12;
+end.`
+      },
+      {
+        id: 'collatz',
+        name: '6. Collatz Conjecture',
+        file: 'collatz.pas',
+        code: `program CollatzConjecture;
+
+var
+  startVal: integer;
+
+function CollatzSteps(n: integer): integer;
+var
+  steps: integer;
+begin
+  steps := 0;
+  write('Start ', n, ': ');
+  while n <> 1 do
+  begin
+    write(n, ' -> ');
+    if (n mod 2) = 0 then
+      n := n div 2
+    else
+      n := 3 * n + 1;
+    steps := steps + 1;
+  end;
+  writeln('1  (', steps, ' steps)');
+  Result := steps;
+end;
+
+begin
+  writeln('Collatz (3n + 1) Sequences:');
+  CollatzSteps(6);
+  CollatzSteps(19);
+  CollatzSteps(27);
+end.`
+      }
+    ];
+
+    // =========================================================================
+    // 2. PASCAL LEXER
+    // =========================================================================
+    const KEYWORDS = new Set([
+      'program', 'var', 'begin', 'end', 'function', 'procedure',
+      'integer', 'real', 'boolean', 'if', 'then', 'else',
+      'while', 'do', 'for', 'to', 'downto', 'repeat', 'until',
+      'div', 'mod', 'and', 'or', 'not', 'true', 'false',
+      'break', 'continue', 'exit'
+    ]);
+
+    function tokenize(src) {
+      const tokens = [];
+      let i = 0, line = 1, col = 1;
+      const len = src.length;
+
+      function advance(n = 1) {
+        for (let k = 0; k < n; k++) {
+          if (src[i] === '\n') { line++; col = 1; }
+          else { col++; }
+          i++;
+        }
+      }
+
+      while (i < len) {
+        const ch = src[i];
+
+        // Whitespace
+        if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n') {
+          advance();
+          continue;
+        }
+
+        // Line comment //
+        if (ch === '/' && src[i + 1] === '/') {
+          while (i < len && src[i] !== '\n') advance();
+          continue;
+        }
+
+        // Brace comment { ... }
+        if (ch === '{') {
+          const startL = line, startC = col;
+          advance();
+          while (i < len && src[i] !== '}') advance();
+          if (i >= len) throw new Error(`Unterminated comment '{' at line ${startL}:${startC}`);
+          advance();
+          continue;
+        }
+
+        // Paren-star comment (* ... *)
+        if (ch === '(' && src[i + 1] === '*') {
+          const startL = line, startC = col;
+          advance(2);
+          while (i < len && !(src[i] === '*' && src[i + 1] === ')')) advance();
+          if (i >= len) throw new Error(`Unterminated comment '(*' at line ${startL}:${startC}`);
+          advance(2);
+          continue;
+        }
+
+        const startLine = line, startCol = col;
+
+        // String literal '...'
+        if (ch === "'") {
+          advance();
+          let str = '';
+          while (i < len) {
+            if (src[i] === "'") {
+              if (src[i + 1] === "'") {
+                str += "'";
+                advance(2);
+              } else {
+                advance();
+                break;
+              }
+            } else if (src[i] === '\n') {
+              throw new Error(`Unterminated string literal at line ${startLine}:${startCol}`);
+            } else {
+              str += src[i];
+              advance();
+            }
+          }
+          tokens.push({ type: 'STRING', value: str, line: startLine, col: startCol });
+          continue;
+        }
+
+        // Numbers
+        if (/[0-9]/.test(ch)) {
+          let numStr = '';
+          let isReal = false;
+          while (i < len && /[0-9]/.test(src[i])) {
+            numStr += src[i];
+            advance();
+          }
+          if (src[i] === '.' && src[i + 1] !== '.' && /[0-9]/.test(src[i + 1] || '')) {
+            isReal = true;
+            numStr += '.';
+            advance();
+            while (i < len && /[0-9]/.test(src[i])) {
+              numStr += src[i];
+              advance();
+            }
+          }
+          tokens.push({
+            type: isReal ? 'REAL' : 'INT',
+            value: isReal ? parseFloat(numStr) : parseInt(numStr, 10),
+            line: startLine,
+            col: startCol
+          });
+          continue;
+        }
+
+        // Identifiers & Keywords
+        if (/[A-Za-z_]/.test(ch)) {
+          let ident = '';
+          while (i < len && /[A-Za-z0-9_]/.test(src[i])) {
+            ident += src[i];
+            advance();
+          }
+          const lower = ident.toLowerCase();
+          if (KEYWORDS.has(lower)) {
+            tokens.push({ type: 'KW', value: lower, raw: ident, line: startLine, col: startCol });
+          } else {
+            tokens.push({ type: 'IDENT', value: ident, lower, line: startLine, col: startCol });
+          }
+          continue;
+        }
+
+        // Two-character operators
+        const two = src.slice(i, i + 2);
+        if (two === ':=' || two === '<>' || two === '<=' || two === '>=') {
+          tokens.push({ type: 'OP', value: two, line: startLine, col: startCol });
+          advance(2);
+          continue;
+        }
+
+        // Single-character punctuation & operators
+        if ('+-*/=<>(),;:.'.includes(ch)) {
+          tokens.push({ type: 'SYM', value: ch, line: startLine, col: startCol });
+          advance();
+          continue;
+        }
+
+        throw new Error(`Unexpected character '${ch}' at line ${startLine}:${startCol}`);
+      }
+
+      tokens.push({ type: 'EOF', value: '', line, col });
+      return tokens;
+    }
+
+    // =========================================================================
+    // 3. PASCAL PARSER -> AST
+    // =========================================================================
+    function parseProgram(tokens) {
+      let pos = 0;
+      const peek = (offset = 0) => tokens[Math.min(pos + offset, tokens.length - 1)];
+      const next = () => tokens[pos++];
+
+      function err(msg, tok = peek()) {
+        throw new Error(`Syntax error at line ${tok.line}:${tok.col}: ${msg} (got '${tok.value || tok.type}')`);
+      }
+
+      function match(type, value) {
+        const t = peek();
+        if (t.type === type && (value === undefined || t.value === value)) {
+          pos++;
+          return t;
+        }
+        return null;
+      }
+
+      function expect(type, value, label) {
+        const t = match(type, value);
+        if (!t) err(`Expected ${label || value || type}`);
+        return t;
+      }
+
+      function parseType() {
+        const t = peek();
+        if (t.type === 'KW' && (t.value === 'integer' || t.value === 'real' || t.value === 'boolean')) {
+          pos++;
+          return t.value;
+        }
+        err('Expected type name (integer, real, or boolean)');
+      }
+
+      function parseVarDecls() {
+        const decls = [];
+        while (peek().type === 'IDENT') {
+          const names = [];
+          names.push(expect('IDENT', undefined, 'variable name').value);
+          while (match('SYM', ',')) {
+            names.push(expect('IDENT', undefined, 'variable name').value);
+          }
+          expect('SYM', ':', "':'");
+          const varType = parseType();
+          expect('SYM', ';', "';'");
+          for (const n of names) {
+            decls.push({ name: n, lower: n.toLowerCase(), type: varType });
+          }
+        }
+        return decls;
+      }
+
+      function parseParamList() {
+        const params = [];
+        if (!match('SYM', '(')) return params;
+        if (match('SYM', ')')) return params;
+        while (true) {
+          const names = [];
+          names.push(expect('IDENT', undefined, 'parameter name').value);
+          while (match('SYM', ',')) {
+            names.push(expect('IDENT', undefined, 'parameter name').value);
+          }
+          expect('SYM', ':', "':'");
+          const pType = parseType();
+          for (const n of names) {
+            params.push({ name: n, lower: n.toLowerCase(), type: pType });
+          }
+          if (!match('SYM', ';')) break;
+        }
+        expect('SYM', ')', "')'");
+        return params;
+      }
+
+      function parseRoutine(isFunc) {
+        const startTok = next(); // function / procedure
+        const nameTok = expect('IDENT', undefined, 'routine name');
+        const params = parseParamList();
+        let returnType = null;
+        if (isFunc) {
+          expect('SYM', ':', "':'");
+          returnType = parseType();
+        }
+        expect('SYM', ';', "';'");
+
+        let locals = [];
+        if (match('KW', 'var')) {
+          locals = parseVarDecls();
+        }
+        const body = parseCompound();
+        expect('SYM', ';', "';'");
+        return {
+          kind: isFunc ? 'Function' : 'Procedure',
+          name: nameTok.value,
+          lower: nameTok.lower,
+          params,
+          returnType,
+          locals,
+          body,
+          line: startTok.line
+        };
+      }
+
+      function parseCompound() {
+        const tok = expect('KW', 'begin', "'begin'");
+        const stmts = [];
+        while (!(peek().type === 'KW' && peek().value === 'end')) {
+          if (peek().type === 'EOF') err("Expected 'end' before end of file");
+          if (match('SYM', ';')) continue;
+          stmts.push(parseStatement());
+          if (peek().type === 'KW' && peek().value === 'end') break;
+          expect('SYM', ';', "';'");
+        }
+        expect('KW', 'end', "'end'");
+        return { kind: 'Block', stmts, line: tok.line };
+      }
+
+      function parseStatement() {
+        const t = peek();
+        if (t.type === 'KW') {
+          if (t.value === 'begin') return parseCompound();
+          if (t.value === 'if') {
+            next();
+            const cond = parseExpr();
+            expect('KW', 'then', "'then'");
+            const thenBranch = parseStatement();
+            let elseBranch = null;
+            if (match('KW', 'else')) {
+              elseBranch = parseStatement();
+            }
+            return { kind: 'If', cond, thenBranch, elseBranch, line: t.line };
+          }
+          if (t.value === 'while') {
+            next();
+            const cond = parseExpr();
+            expect('KW', 'do', "'do'");
+            const body = parseStatement();
+            return { kind: 'While', cond, body, line: t.line };
+          }
+          if (t.value === 'for') {
+            next();
+            const varTok = expect('IDENT', undefined, 'loop variable');
+            expect('OP', ':=', "':='");
+            const start = parseExpr();
+            let dir = 'to';
+            if (match('KW', 'to')) dir = 'to';
+            else if (match('KW', 'downto')) dir = 'downto';
+            else err("Expected 'to' or 'downto'");
+            const end = parseExpr();
+            expect('KW', 'do', "'do'");
+            const body = parseStatement();
+            return { kind: 'For', varName: varTok.lower, rawName: varTok.value, start, dir, end, body, line: t.line };
+          }
+          if (t.value === 'repeat') {
+            next();
+            const stmts = [];
+            while (!(peek().type === 'KW' && peek().value === 'until')) {
+              if (peek().type === 'EOF') err("Expected 'until'");
+              if (match('SYM', ';')) continue;
+              stmts.push(parseStatement());
+              if (peek().type === 'KW' && peek().value === 'until') break;
+              expect('SYM', ';', "';'");
+            }
+            expect('KW', 'until', "'until'");
+            const cond = parseExpr();
+            return { kind: 'Repeat', body: stmts, cond, line: t.line };
+          }
+          if (t.value === 'break') { next(); return { kind: 'Break', line: t.line }; }
+          if (t.value === 'continue') { next(); return { kind: 'Continue', line: t.line }; }
+          if (t.value === 'exit') { next(); return { kind: 'Exit', line: t.line }; }
+        }
+
+        if (t.type === 'IDENT') {
+          const identTok = next();
+          if (match('OP', ':=')) {
+            const expr = parseExpr();
+            return { kind: 'Assign', name: identTok.lower, rawName: identTok.value, expr, line: identTok.line };
+          }
+          // Procedure / built-in call
+          const args = [];
+          if (match('SYM', '(')) {
+            if (!match('SYM', ')')) {
+              args.push(parseExpr());
+              while (match('SYM', ',')) args.push(parseExpr());
+              expect('SYM', ')', "')'");
+            }
+          }
+          return { kind: 'CallStmt', name: identTok.lower, rawName: identTok.value, args, line: identTok.line };
+        }
+
+        err('Invalid statement');
+      }
+
+      function parseExpr() {
+        return parseRel();
+      }
+
+      function parseRel() {
+        let left = parseAdd();
+        while (
+          (peek().type === 'SYM' && ['=', '<', '>'].includes(peek().value)) ||
+          (peek().type === 'OP' && ['<>', '<=', '>='].includes(peek().value))
+        ) {
+          const op = next();
+          const right = parseAdd();
+          left = { kind: 'BinOp', op: op.value, left, right, line: op.line };
+        }
+        return left;
+      }
+
+      function parseAdd() {
+        let left = parseMul();
+        while (
+          (peek().type === 'SYM' && (peek().value === '+' || peek().value === '-')) ||
+          (peek().type === 'KW' && peek().value === 'or')
+        ) {
+          const op = next();
+          const right = parseMul();
+          left = { kind: 'BinOp', op: op.value, left, right, line: op.line };
+        }
+        return left;
+      }
+
+      function parseMul() {
+        let left = parseUnary();
+        while (
+          (peek().type === 'SYM' && (peek().value === '*' || peek().value === '/')) ||
+          (peek().type === 'KW' && ['div', 'mod', 'and'].includes(peek().value))
+        ) {
+          const op = next();
+          const right = parseUnary();
+          left = { kind: 'BinOp', op: op.value, left, right, line: op.line };
+        }
+        return left;
+      }
+
+      function parseUnary() {
+        const t = peek();
+        if ((t.type === 'SYM' && (t.value === '-' || t.value === '+')) || (t.type === 'KW' && t.value === 'not')) {
+          next();
+          return { kind: 'UnaryOp', op: t.value, expr: parseUnary(), line: t.line };
+        }
+        return parsePrimary();
+      }
+
+      function parsePrimary() {
+        const t = peek();
+        if (t.type === 'INT') { next(); return { kind: 'IntLit', value: t.value, line: t.line }; }
+        if (t.type === 'REAL') { next(); return { kind: 'RealLit', value: t.value, line: t.line }; }
+        if (t.type === 'STRING') { next(); return { kind: 'StrLit', value: t.value, line: t.line }; }
+        if (t.type === 'KW' && (t.value === 'true' || t.value === 'false')) {
+          next();
+          return { kind: 'BoolLit', value: t.value === 'true', line: t.line };
+        }
+        if (t.type === 'IDENT') {
+          next();
+          if (match('SYM', '(')) {
+            const args = [];
+            if (!match('SYM', ')')) {
+              args.push(parseExpr());
+              while (match('SYM', ',')) args.push(parseExpr());
+              expect('SYM', ')', "')'");
+            }
+            return { kind: 'CallExpr', name: t.lower, rawName: t.value, args, line: t.line };
+          }
+          return { kind: 'Var', name: t.lower, rawName: t.value, line: t.line };
+        }
+        if (match('SYM', '(')) {
+          const e = parseExpr();
+          expect('SYM', ')', "')'");
+          return e;
+        }
+        err('Expected expression');
+      }
+
+      // Top-level Program
+      let programName = 'Program';
+      if (match('KW', 'program')) {
+        programName = expect('IDENT', undefined, 'program name').value;
+        expect('SYM', ';', "';'");
+      }
+
+      const globals = [];
+      const routines = [];
+
+      while (true) {
+        if (match('KW', 'var')) {
+          globals.push(...parseVarDecls());
+        } else if (peek().type === 'KW' && peek().value === 'function') {
+          routines.push(parseRoutine(true));
+        } else if (peek().type === 'KW' && peek().value === 'procedure') {
+          routines.push(parseRoutine(false));
+        } else {
+          break;
+        }
+      }
+
+      const mainBody = parseCompound();
+      expect('SYM', '.', "'.' at end of program");
+
+      return { programName, globals, routines, mainBody };
+    }
+
+    // =========================================================================
+    // 4. WEBASSEMBLY BINARY ENCODER + PASCAL-TO-WASM COMPILER
+    // =========================================================================
+    function encodeULEB128(val) {
+      const out = [];
+      let v = val >>> 0;
+      do {
+        let byte = v & 0x7f;
+        v >>>= 7;
+        if (v !== 0) byte |= 0x80;
+        out.push(byte);
+      } while (v !== 0);
+      return out;
+    }
+
+    function encodeSLEB128(val) {
+      const out = [];
+      let v = val | 0;
+      let more = true;
+      while (more) {
+        let byte = v & 0x7f;
+        v >>= 7;
+        if ((v === 0 && (byte & 0x40) === 0) || (v === -1 && (byte & 0x40) !== 0)) {
+          more = false;
+        } else {
+          byte |= 0x80;
+        }
+        out.push(byte);
+      }
+      return out;
+    }
+
+    function encodeF64(num) {
+      const buf = new ArrayBuffer(8);
+      new DataView(buf).setFloat64(0, num, true);
+      return Array.from(new Uint8Array(buf));
+    }
+
+    function encodeStr(str) {
+      const bytes = new TextEncoder().encode(str);
+      return [...encodeULEB128(bytes.length), ...bytes];
+    }
+
+    function makeSection(id, contentBytes) {
+      return [id, ...encodeULEB128(contentBytes.length), ...contentBytes];
+    }
+
+    const WASM_TYPE = {
+      i32: 0x7f,
+      f64: 0x7c,
+      void: 0x40
+    };
+
+    function pascalTypeToWasm(t) {
+      if (t === 'real') return WASM_TYPE.f64;
+      return WASM_TYPE.i32; // integer & boolean
+    }
+
+    function wasmTypeName(wt) {
+      return wt === WASM_TYPE.f64 ? 'f64' : 'i32';
+    }
+
+    function compilePascalToWasm(source) {
+      const tokens = tokenize(source);
+      const ast = parseProgram(tokens);
+
+      // Type table & Signature registry
+      const typeList = [];
+      const typeKeyMap = new Map();
+      function internType(params, results) {
+        const key = params.join(',') + '->' + results.join(',');
+        if (typeKeyMap.has(key)) return typeKeyMap.get(key);
+        const idx = typeList.length;
+        typeList.push({ params, results });
+        typeKeyMap.set(key, idx);
+        return idx;
+      }
+
+      // Imports (indices 0..4)
+      const imports = [
+        { mod: 'env', name: 'print_i32', params: [WASM_TYPE.i32], results: [] }, // 0
+        { mod: 'env', name: 'print_f64', params: [WASM_TYPE.f64], results: [] }, // 1
+        { mod: 'env', name: 'print_bool', params: [WASM_TYPE.i32], results: [] }, // 2
+        { mod: 'env', name: 'print_str', params: [WASM_TYPE.i32, WASM_TYPE.i32], results: [] }, // 3
+        { mod: 'env', name: 'print_ln', params: [], results: [] } // 4
+      ];
+      for (const imp of imports) {
+        imp.typeIdx = internType(imp.params, imp.results);
+      }
+
+      // Globals
+      const globalMap = new Map();
+      const globalsMeta = [];
+      for (const g of ast.globals) {
+        if (globalMap.has(g.lower)) throw new Error(`Duplicate global variable '${g.name}'`);
+        const wt = pascalTypeToWasm(g.type);
+        const idx = globalsMeta.length;
+        globalMap.set(g.lower, { idx, type: g.type, wt, name: g.name });
+        globalsMeta.push({ wt, name: g.name });
+      }
+
+      // String data pool
+      const textEncoder = new TextEncoder();
+      const stringPool = [];
+      const stringMap = new Map();
+      let nextDataOffset = 0;
+      function internString(str) {
+        if (stringMap.has(str)) return stringMap.get(str);
+        const bytes = textEncoder.encode(str);
+        const info = { ptr: nextDataOffset, len: bytes.length, bytes, str };
+        nextDataOffset += bytes.length;
+        stringPool.push(info);
+        stringMap.set(str, info);
+        return info;
+      }
+
+      // Routine signatures (indices 5 .. 5 + routines.length - 1, then main at last)
+      const routineMap = new Map();
+      const definedFuncs = [];
+      const IMPORT_COUNT = imports.length;
+
+      ast.routines.forEach((r, i) => {
+        if (routineMap.has(r.lower)) throw new Error(`Duplicate routine '${r.name}' at line ${r.line}`);
+        const funcIdx = IMPORT_COUNT + i;
+        const paramWts = r.params.map(p => pascalTypeToWasm(p.type));
+        const resWts = r.returnType ? [pascalTypeToWasm(r.returnType)] : [];
+        const typeIdx = internType(paramWts, resWts);
+        const meta = {
+          funcIdx,
+          typeIdx,
+          ast: r,
+          name: r.name,
+          lower: r.lower,
+          params: r.params,
+          returnType: r.returnType
+        };
+        routineMap.set(r.lower, meta);
+        definedFuncs.push(meta);
+      });
+
+      const mainFuncIdx = IMPORT_COUNT + definedFuncs.length;
+      const mainTypeIdx = internType([], []);
+      definedFuncs.push({
+        funcIdx: mainFuncIdx,
+        typeIdx: mainTypeIdx,
+        ast: {
+          kind: 'Procedure',
+          name: 'main',
+          lower: 'main',
+          params: [],
+          returnType: null,
+          locals: [],
+          body: ast.mainBody
+        },
+        name: 'main',
+        lower: 'main',
+        params: [],
+        returnType: null,
+        isMain: true
+      });
+
+      // Compile function bodies to Wasm bytecode + WAT lines
+      const compiledBodies = [];
+      const watFuncBlocks = [];
+
+      for (const fn of definedFuncs) {
+        const code = [];
+        const wat = [];
+        const localMap = new Map();
+        const extraLocalTypes = [];
+
+        // Parameters occupy local indices 0 .. params.length - 1
+        fn.params.forEach((p, idx) => {
+          if (localMap.has(p.lower)) throw new Error(`Duplicate parameter '${p.name}' in ${fn.name}`);
+          localMap.set(p.lower, { idx, type: p.type, wt: pascalTypeToWasm(p.type), name: p.name });
+        });
+
+        let nextLocalIdx = fn.params.length;
+        function allocLocal(lowerName, pascalType, displayName) {
+          const wt = pascalTypeToWasm(pascalType);
+          const idx = nextLocalIdx++;
+          extraLocalTypes.push(wt);
+          const info = { idx, type: pascalType, wt, name: displayName || lowerName };
+          if (lowerName) localMap.set(lowerName, info);
+          return info;
+        }
+
+        // Declared locals
+        for (const loc of fn.ast.locals) {
+          if (localMap.has(loc.lower)) throw new Error(`Duplicate local variable '${loc.name}' in ${fn.name}`);
+          allocLocal(loc.lower, loc.type, loc.name);
+        }
+
+        // Return slot for functions (supports both Result := ... and FuncName := ...)
+        let resultLocal = null;
+        if (fn.returnType) {
+          resultLocal = allocLocal('__result', fn.returnType, 'Result');
+        }
+
+        function resolveVar(lowerName, line) {
+          if (fn.returnType && (lowerName === 'result' || lowerName === fn.lower)) {
+            return { scope: 'local', ...resultLocal };
+          }
+          if (localMap.has(lowerName)) {
+            return { scope: 'local', ...localMap.get(lowerName) };
+          }
+          if (globalMap.has(lowerName)) {
+            return { scope: 'global', ...globalMap.get(lowerName) };
+          }
+          throw new Error(`Undefined identifier '${lowerName}' at line ${line}`);
+        }
+
+        let controlDepth = 0;
+        const loopStack = [];
+        let tempCounter = 0;
+
+        function emitGet(varInfo) {
+          if (varInfo.scope === 'local') {
+            code.push(0x20, ...encodeULEB128(varInfo.idx));
+            wat.push(`    local.get $${varInfo.name}`);
+          } else {
+            code.push(0x23, ...encodeULEB128(varInfo.idx));
+            wat.push(`    global.get $${varInfo.name}`);
+          }
+        }
+
+        function emitSet(varInfo) {
+          if (varInfo.scope === 'local') {
+            code.push(0x21, ...encodeULEB128(varInfo.idx));
+            wat.push(`    local.set $${varInfo.name}`);
+          } else {
+            code.push(0x24, ...encodeULEB128(varInfo.idx));
+            wat.push(`    global.set $${varInfo.name}`);
+          }
+        }
+
+        function emitConvert(fromType, toType, line) {
+          if (fromType === toType) return;
+          if ((fromType === 'integer' && toType === 'boolean') || (fromType === 'boolean' && toType === 'integer')) return;
+          if (fromType === 'integer' && toType === 'real') {
+            code.push(0xb7); // f64.convert_i32_s
+            wat.push('    f64.convert_i32_s');
+            return;
+          }
+          throw new Error(`Type mismatch at line ${line}: cannot convert ${fromType} to ${toType}`);
+        }
+
+        function compileExpr(node) {
+          switch (node.kind) {
+            case 'IntLit':
+              code.push(0x41, ...encodeSLEB128(node.value));
+              wat.push(`    i32.const ${node.value}`);
+              return 'integer';
+
+            case 'RealLit':
+              code.push(0x44, ...encodeF64(node.value));
+              wat.push(`    f64.const ${node.value}`);
+              return 'real';
+
+            case 'BoolLit':
+              code.push(0x41, node.value ? 1 : 0);
+              wat.push(`    i32.const ${node.value ? 1 : 0}`);
+              return 'boolean';
+
+            case 'StrLit':
+              throw new Error(`String literal '${node.value}' at line ${node.line} can only be used inside write/writeln`);
+
+            case 'Var': {
+              const v = resolveVar(node.name, node.line);
+              emitGet(v);
+              return v.type;
+            }
+
+            case 'UnaryOp': {
+              if (node.op === '+') return compileExpr(node.expr);
+              if (node.op === '-') {
+                // Fast check for negative numeric literal
+                if (node.expr.kind === 'IntLit') {
+                  code.push(0x41, ...encodeSLEB128(-node.expr.value));
+                  wat.push(`    i32.const ${-node.expr.value}`);
+                  return 'integer';
+                }
+                if (node.expr.kind === 'RealLit') {
+                  code.push(0x44, ...encodeF64(-node.expr.value));
+                  wat.push(`    f64.const ${-node.expr.value}`);
+                  return 'real';
+                }
+                // Check inner type via emitting 0 - x or f64.neg
+                // For integer we need 0 before x; simpler: compile into temp or handle by peeking
+                // Use temp local if integer!
+                const t = compileExpr(node.expr);
+                if (t === 'real') {
+                  code.push(0x9a); // f64.neg
+                  wat.push('    f64.neg');
+                  return 'real';
+                } else if (t === 'integer') {
+                  const tmp = allocLocal(null, 'integer', `__neg_${tempCounter++}`);
+                  code.push(0x21, ...encodeULEB128(tmp.idx));
+                  code.push(0x41, 0x00);
+                  code.push(0x20, ...encodeULEB128(tmp.idx));
+                  code.push(0x6b); // i32.sub
+                  wat.push(`    local.set $${tmp.name}`, '    i32.const 0', `    local.get $${tmp.name}`, '    i32.sub');
+                  return 'integer';
+                }
+                throw new Error(`Unary '-' not valid for ${t} at line ${node.line}`);
+              }
+              if (node.op === 'not') {
+                const t = compileExpr(node.expr);
+                if (t !== 'boolean' && t !== 'integer') {
+                  throw new Error(`'not' requires boolean/integer at line ${node.line}`);
+                }
+                code.push(0x45); // i32.eqz
+                wat.push('    i32.eqz');
+                return 'boolean';
+              }
+              break;
+            }
+
+            case 'BinOp': {
+              const op = node.op;
+              // Logical short-circuiting and/or
+              if (op === 'and' || op === 'or') {
+                const lt = compileExpr(node.left);
+                if (lt !== 'boolean') throw new Error(`'${op}' requires boolean operands at line ${node.line}`);
+                if (op === 'and') {
+                  code.push(0x04, 0x7f); // if (result i32)
+                  wat.push('    if (result i32)');
+                  controlDepth++;
+                  const rt = compileExpr(node.right);
+                  if (rt !== 'boolean') throw new Error(`'and' requires boolean operands at line ${node.line}`);
+                  code.push(0x41, 0x00, 0x47); // != 0
+                  code.push(0x05, 0x41, 0x00, 0x0b); // else i32.const 0 end
+                  wat.push('      i32.const 0', '      i32.ne', '    else', '      i32.const 0', '    end');
+                  controlDepth--;
+                } else {
+                  code.push(0x04, 0x7f);
+                  wat.push('    if (result i32)');
+                  controlDepth++;
+                  code.push(0x41, 0x01);
+                  code.push(0x05);
+                  wat.push('      i32.const 1', '    else');
+                  const rt = compileExpr(node.right);
+                  if (rt !== 'boolean') throw new Error(`'or' requires boolean operands at line ${node.line}`);
+                  code.push(0x41, 0x00, 0x47);
+                  code.push(0x0b);
+                  wat.push('      i32.const 0', '      i32.ne', '    end');
+                  controlDepth--;
+                }
+                return 'boolean';
+              }
+
+              // Arithmetic & Comparisons
+              const leftType = compileExpr(node.left);
+              // Record insertion point if left needs i32->f64 promotion when right is real
+              const codeBeforeRight = code.length;
+              const watBeforeRight = wat.length;
+              const rightType = compileExpr(node.right);
+
+              if (op === '/') {
+                // Real division in Pascal always yields real
+                if (leftType === 'integer') {
+                  code.splice(codeBeforeRight, 0, 0xb7);
+                  wat.splice(watBeforeRight, 0, '    f64.convert_i32_s');
+                } else if (leftType !== 'real') {
+                  throw new Error(`Invalid left operand for '/' at line ${node.line}`);
+                }
+                if (rightType === 'integer') {
+                  code.push(0xb7);
+                  wat.push('    f64.convert_i32_s');
+                } else if (rightType !== 'real') {
+                  throw new Error(`Invalid right operand for '/' at line ${node.line}`);
+                }
+                code.push(0xa3); // f64.div
+                wat.push('    f64.div');
+                return 'real';
+              }
+
+              if (op === 'div' || op === 'mod') {
+                if (leftType !== 'integer' || rightType !== 'integer') {
+                  throw new Error(`'${op}' requires integer operands at line ${node.line}`);
+                }
+                if (op === 'div') {
+                  code.push(0x6d);
+                  wat.push('    i32.div_s');
+                } else {
+                  code.push(0x6f);
+                  wat.push('    i32.rem_s');
+                }
+                return 'integer';
+              }
+
+              const isReal = (leftType === 'real' || rightType === 'real');
+              if (isReal) {
+                if (leftType === 'integer') {
+                  code.splice(codeBeforeRight, 0, 0xb7);
+                  wat.splice(watBeforeRight, 0, '    f64.convert_i32_s');
+                } else if (leftType !== 'real') {
+                  throw new Error(`Incompatible type '${leftType}' with real at line ${node.line}`);
+                }
+                if (rightType === 'integer') {
+                  code.push(0xb7);
+                  wat.push('    f64.convert_i32_s');
+                } else if (rightType !== 'real') {
+                  throw new Error(`Incompatible type '${rightType}' with real at line ${node.line}`);
+                }
+                const f64Ops = {
+                  '+': [0xa0, 'f64.add', 'real'],
+                  '-': [0xa1, 'f64.sub', 'real'],
+                  '*': [0xa2, 'f64.mul', 'real'],
+                  '=': [0x61, 'f64.eq', 'boolean'],
+                  '<>': [0x62, 'f64.ne', 'boolean'],
+                  '<': [0x63, 'f64.lt', 'boolean'],
+                  '>': [0x64, 'f64.gt', 'boolean'],
+                  '<=': [0x65, 'f64.le', 'boolean'],
+                  '>=': [0x66, 'f64.ge', 'boolean']
+                };
+                const entry = f64Ops[op];
+                if (!entry) throw new Error(`Unsupported operator '${op}' for real at line ${node.line}`);
+                code.push(entry[0]);
+                wat.push(`    ${entry[1]}`);
+                return entry[2];
+              } else {
+                // integer or boolean
+                const i32Ops = {
+                  '+': [0x6a, 'i32.add', 'integer'],
+                  '-': [0x6b, 'i32.sub', 'integer'],
+                  '*': [0x6c, 'i32.mul', 'integer'],
+                  '=': [0x46, 'i32.eq', 'boolean'],
+                  '<>': [0x47, 'i32.ne', 'boolean'],
+                  '<': [0x48, 'i32.lt_s', 'boolean'],
+                  '>': [0x4a, 'i32.gt_s', 'boolean'],
+                  '<=': [0x4c, 'i32.le_s', 'boolean'],
+                  '>=': [0x4e, 'i32.ge_s', 'boolean']
+                };
+                const entry = i32Ops[op];
+                if (!entry) throw new Error(`Unsupported operator '${op}' at line ${node.line}`);
+                code.push(entry[0]);
+                wat.push(`    ${entry[1]}`);
+                return entry[2];
+              }
+            }
+
+            case 'CallExpr': {
+              const target = routineMap.get(node.name);
+              if (!target) throw new Error(`Undefined function '${node.rawName}' at line ${node.line}`);
+              if (!target.returnType) throw new Error(`Procedure '${node.rawName}' cannot be used in an expression at line ${node.line}`);
+              if (node.args.length !== target.params.length) {
+                throw new Error(`Function '${node.rawName}' expects ${target.params.length} args, got ${node.args.length} at line ${node.line}`);
+              }
+              node.args.forEach((arg, idx) => {
+                const argType = compileExpr(arg);
+                emitConvert(argType, target.params[idx].type, node.line);
+              });
+              code.push(0x10, ...encodeULEB128(target.funcIdx));
+              wat.push(`    call $${target.name}`);
+              return target.returnType;
+            }
+          }
+          throw new Error(`Unknown expression node '${node.kind}'`);
+        }
+
+        function compileStmt(node) {
+          switch (node.kind) {
+            case 'Block':
+              for (const s of node.stmts) compileStmt(s);
+              break;
+
+            case 'Assign': {
+              const v = resolveVar(node.name, node.line);
+              const exprType = compileExpr(node.expr);
+              emitConvert(exprType, v.type, node.line);
+              emitSet(v);
+              break;
+            }
+
+            case 'If': {
+              const ct = compileExpr(node.cond);
+              if (ct !== 'boolean' && ct !== 'integer') {
+                throw new Error(`'if' condition must be boolean at line ${node.line}`);
+              }
+              code.push(0x04, 0x40); // if (void)
+              wat.push('    if');
+              controlDepth++;
+              compileStmt(node.thenBranch);
+              if (node.elseBranch) {
+                code.push(0x05); // else
+                wat.push('    else');
+                compileStmt(node.elseBranch);
+              }
+              code.push(0x0b); // end
+              wat.push('    end');
+              controlDepth--;
+              break;
+            }
+
+            case 'While': {
+              code.push(0x02, 0x40); // block
+              controlDepth++;
+              const breakLevel = controlDepth;
+              code.push(0x03, 0x40); // loop
+              controlDepth++;
+              const continueLevel = controlDepth;
+              wat.push('    block', '      loop');
+              loopStack.push({ breakLevel, continueLevel });
+
+              const ct = compileExpr(node.cond);
+              if (ct !== 'boolean' && ct !== 'integer') {
+                throw new Error(`'while' condition must be boolean at line ${node.line}`);
+              }
+              code.push(0x45); // i32.eqz
+              code.push(0x0d, 0x01); // br_if 1 (exit block)
+              wat.push('        i32.eqz', '        br_if 1');
+
+              compileStmt(node.body);
+
+              code.push(0x0c, 0x00); // br 0 (continue loop)
+              code.push(0x0b, 0x0b); // end loop, end block
+              wat.push('        br 0', '      end', '    end');
+
+              loopStack.pop();
+              controlDepth -= 2;
+              break;
+            }
+
+            case 'Repeat': {
+              code.push(0x02, 0x40); // block
+              controlDepth++;
+              const breakLevel = controlDepth;
+              code.push(0x03, 0x40); // loop
+              controlDepth++;
+              const continueLevel = controlDepth;
+              wat.push('    block', '      loop');
+              loopStack.push({ breakLevel, continueLevel });
+
+              for (const s of node.body) compileStmt(s);
+              const ct = compileExpr(node.cond);
+              if (ct !== 'boolean' && ct !== 'integer') {
+                throw new Error(`'until' condition must be boolean at line ${node.line}`);
+              }
+              code.push(0x45); // i32.eqz (keep looping while false)
+              code.push(0x0d, 0x00); // br_if 0
+              code.push(0x0b, 0x0b);
+              wat.push('        i32.eqz', '        br_if 0', '      end', '    end');
+
+              loopStack.pop();
+              controlDepth -= 2;
+              break;
+            }
+
+            case 'For': {
+              const loopVar = resolveVar(node.varName, node.line);
+              if (loopVar.type !== 'integer') {
+                throw new Error(`'for' loop variable '${node.rawName}' must be integer at line ${node.line}`);
+              }
+              const startT = compileExpr(node.start);
+              emitConvert(startT, 'integer', node.line);
+              emitSet(loopVar);
+
+              const endLocal = allocLocal(null, 'integer', `__for_end_${tempCounter++}`);
+              const endT = compileExpr(node.end);
+              emitConvert(endT, 'integer', node.line);
+              code.push(0x21, ...encodeULEB128(endLocal.idx));
+              wat.push(`    local.set $${endLocal.name}`);
+
+              code.push(0x02, 0x40); // block
+              controlDepth++;
+              const breakLevel = controlDepth;
+              code.push(0x03, 0x40); // loop
+              controlDepth++;
+              const continueLevel = controlDepth;
+              wat.push('    block', '      loop');
+              loopStack.push({ breakLevel, continueLevel });
+
+              emitGet(loopVar);
+              code.push(0x20, ...encodeULEB128(endLocal.idx));
+              if (node.dir === 'to') {
+                code.push(0x4a); // i32.gt_s
+                wat.push(`        local.get $${endLocal.name}`, '        i32.gt_s');
+              } else {
+                code.push(0x48); // i32.lt_s
+                wat.push(`        local.get $${endLocal.name}`, '        i32.lt_s');
+              }
+              code.push(0x0d, 0x01); // br_if 1
+              wat.push('        br_if 1');
+
+              compileStmt(node.body);
+
+              // Increment / Decrement
+              emitGet(loopVar);
+              code.push(0x41, 0x01);
+              code.push(node.dir === 'to' ? 0x6a : 0x6b); // add / sub
+              wat.push('        i32.const 1', node.dir === 'to' ? '        i32.add' : '        i32.sub');
+              emitSet(loopVar);
+
+              code.push(0x0c, 0x00); // br 0
+              code.push(0x0b, 0x0b); // end, end
+              wat.push('        br 0', '      end', '    end');
+
+              loopStack.pop();
+              controlDepth -= 2;
+              break;
+            }
+
+            case 'Break': {
+              if (loopStack.length === 0) throw new Error(`'break' outside of loop at line ${node.line}`);
+              const rel = controlDepth - loopStack[loopStack.length - 1].breakLevel;
+              code.push(0x0c, ...encodeULEB128(rel));
+              wat.push(`    br ${rel}`);
+              break;
+            }
+
+            case 'Continue': {
+              if (loopStack.length === 0) throw new Error(`'continue' outside of loop at line ${node.line}`);
+              const rel = controlDepth - loopStack[loopStack.length - 1].continueLevel;
+              code.push(0x0c, ...encodeULEB128(rel));
+              wat.push(`    br ${rel}`);
+              break;
+            }
+
+            case 'Exit': {
+              if (resultLocal) {
+                code.push(0x20, ...encodeULEB128(resultLocal.idx));
+                wat.push(`    local.get $${resultLocal.name}`);
+              }
+              code.push(0x0f); // return
+              wat.push('    return');
+              break;
+            }
+
+            case 'CallStmt': {
+              if (node.name === 'write' || node.name === 'writeln') {
+                for (const arg of node.args) {
+                  if (arg.kind === 'StrLit') {
+                    const info = internString(arg.value);
+                    code.push(0x41, ...encodeSLEB128(info.ptr));
+                    code.push(0x41, ...encodeSLEB128(info.len));
+                    code.push(0x10, 0x03); // call print_str
+                    wat.push(`    i32.const ${info.ptr}`, `    i32.const ${info.len}`, '    call $print_str');
+                  } else {
+                    const t = compileExpr(arg);
+                    if (t === 'integer') {
+                      code.push(0x10, 0x00);
+                      wat.push('    call $print_i32');
+                    } else if (t === 'real') {
+                      code.push(0x10, 0x01);
+                      wat.push('    call $print_f64');
+                    } else if (t === 'boolean') {
+                      code.push(0x10, 0x02);
+                      wat.push('    call $print_bool');
+                    }
+                  }
+                }
+                if (node.name === 'writeln') {
+                  code.push(0x10, 0x04);
+                  wat.push('    call $print_ln');
+                }
+                break;
+              }
+
+              const target = routineMap.get(node.name);
+              if (!target) throw new Error(`Undefined procedure '${node.rawName}' at line ${node.line}`);
+              if (node.args.length !== target.params.length) {
+                throw new Error(`Routine '${node.rawName}' expects ${target.params.length} args, got ${node.args.length} at line ${node.line}`);
+              }
+              node.args.forEach((arg, idx) => {
+                const argType = compileExpr(arg);
+                emitConvert(argType, target.params[idx].type, node.line);
+              });
+              code.push(0x10, ...encodeULEB128(target.funcIdx));
+              wat.push(`    call $${target.name}`);
+              if (target.returnType) {
+                code.push(0x1a); // drop unused function return value
+                wat.push('    drop');
+              }
+              break;
+            }
+          }
+        }
+
+        // Compile body statements
+        compileStmt(fn.ast.body);
+
+        // Implicit return for functions
+        if (resultLocal) {
+          code.push(0x20, ...encodeULEB128(resultLocal.idx));
+          wat.push(`    local.get $${resultLocal.name}`);
+        }
+        code.push(0x0b); // end function
+
+        // Group extra locals by consecutive identical types for Wasm Code section
+        const localGroups = [];
+        for (const wt of extraLocalTypes) {
+          if (localGroups.length && localGroups[localGroups.length - 1].wt === wt) {
+            localGroups[localGroups.length - 1].count++;
+          } else {
+            localGroups.push({ count: 1, wt });
+          }
+        }
+
+        const bodyBytes = [...encodeULEB128(localGroups.length)];
+        for (const grp of localGroups) {
+          bodyBytes.push(...encodeULEB128(grp.count), grp.wt);
+        }
+        bodyBytes.push(...code);
+        compiledBodies.push(bodyBytes);
+
+        // Build WAT representation for this function
+        const paramSig = fn.params.map(p => `(param $${p.name} ${wasmTypeName(pascalTypeToWasm(p.type))})`).join(' ');
+        const resSig = fn.returnType ? ` (result ${wasmTypeName(pascalTypeToWasm(fn.returnType))})` : '';
+        const exportSig = fn.isMain ? ' (export "main")' : '';
+        const localDeclsWat = [];
+        let extraIdx = 0;
+        for (const loc of fn.ast.locals) {
+          localDeclsWat.push(`    (local $${loc.name} ${wasmTypeName(pascalTypeToWasm(loc.type))})`);
+          extraIdx++;
+        }
+        if (resultLocal) {
+          localDeclsWat.push(`    (local $Result ${wasmTypeName(resultLocal.wt)})`);
+          extraIdx++;
+        }
+        for (let k = extraIdx; k < extraLocalTypes.length; k++) {
+          localDeclsWat.push(`    (local ${wasmTypeName(extraLocalTypes[k])})`);
+        }
+
+        watFuncBlocks.push(
+          `  (func $${fn.name}${exportSig}${paramSig ? ' ' + paramSig : ''}${resSig}\n` +
+          (localDeclsWat.length ? localDeclsWat.join('\n') + '\n' : '') +
+          wat.join('\n') +
+          `\n  )`
+        );
+      }
+
+      // =======================================================================
+      // Assemble WebAssembly Binary Sections
+      // =======================================================================
+      // 1. Type section
+      const typeSecBytes = [...encodeULEB128(typeList.length)];
+      for (const t of typeList) {
+        typeSecBytes.push(0x60, ...encodeULEB128(t.params.length), ...t.params, ...encodeULEB128(t.results.length), ...t.results);
+      }
+
+      // 2. Import section
+      const importSecBytes = [...encodeULEB128(imports.length)];
+      for (const imp of imports) {
+        importSecBytes.push(...encodeStr(imp.mod), ...encodeStr(imp.name), 0x00, ...encodeULEB128(imp.typeIdx));
+      }
+
+      // 3. Function section
+      const funcSecBytes = [...encodeULEB128(definedFuncs.length)];
+      for (const fn of definedFuncs) {
+        funcSecBytes.push(...encodeULEB128(fn.typeIdx));
+      }
+
+      // 5. Memory section (1 page = 64 KiB)
+      const memSecBytes = [0x01, 0x00, 0x01];
+
+      // 6. Global section
+      const globalSecBytes = [...encodeULEB128(globalsMeta.length)];
+      for (const g of globalsMeta) {
+        globalSecBytes.push(g.wt, 0x01); // mut = 1
+        if (g.wt === WASM_TYPE.f64) {
+          globalSecBytes.push(0x44, ...encodeF64(0.0), 0x0b);
+        } else {
+          globalSecBytes.push(0x41, 0x00, 0x0b);
+        }
+      }
+
+      // 7. Export section ("memory" and "main")
+      const exportSecBytes = [
+        0x02,
+        ...encodeStr('memory'), 0x02, 0x00,
+        ...encodeStr('main'), 0x00, ...encodeULEB128(mainFuncIdx)
+      ];
+
+      // 10. Code section
+      const codeSecBytes = [...encodeULEB128(compiledBodies.length)];
+      for (const b of compiledBodies) {
+        codeSecBytes.push(...encodeULEB128(b.length), ...b);
+      }
+
+      // 11. Data section (string literals)
+      const dataSecBytes = [...encodeULEB128(stringPool.length)];
+      for (const s of stringPool) {
+        dataSecBytes.push(0x00, 0x41, ...encodeSLEB128(s.ptr), 0x0b, ...encodeULEB128(s.bytes.length), ...s.bytes);
+      }
+
+      const wasmBytes = new Uint8Array([
+        0x00, 0x61, 0x73, 0x6d, // magic "\0asm"
+        0x01, 0x00, 0x00, 0x00, // version 1
+        ...makeSection(1, typeSecBytes),
+        ...makeSection(2, importSecBytes),
+        ...makeSection(3, funcSecBytes),
+        ...makeSection(5, memSecBytes),
+        ...(globalsMeta.length ? makeSection(6, globalSecBytes) : []),
+        ...makeSection(7, exportSecBytes),
+        ...makeSection(10, codeSecBytes),
+        ...(stringPool.length ? makeSection(11, dataSecBytes) : [])
+      ]);
+
+      // Build complete WAT string
+      const watHeader = [
+        `(module ;; Compiled from Pascal program "${ast.programName}"`,
+        `  (import "env" "print_i32" (func $print_i32 (param i32)))`,
+        `  (import "env" "print_f64" (func $print_f64 (param f64)))`,
+        `  (import "env" "print_bool" (func $print_bool (param i32)))`,
+        `  (import "env" "print_str" (func $print_str (param i32 i32)))`,
+        `  (import "env" "print_ln" (func $print_ln))`,
+        `  (memory (export "memory") 1)`
+      ];
+      for (const g of globalsMeta) {
+        const wtName = wasmTypeName(g.wt);
+        watHeader.push(`  (global $${g.name} (mut ${wtName}) (${wtName}.const 0))`);
+      }
+      const watData = stringPool.map(s => {
+        const safe = s.str.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n');
+        return `  (data (i32.const ${s.ptr}) "${safe}")`;
+      });
+
+      const watText = [
+        ...watHeader,
+        '',
+        ...watFuncBlocks,
+        ...(watData.length ? ['', ...watData] : []),
+        ')'
+      ].join('\n');
+
+      return { wasmBytes, watText, programName: ast.programName };
+    }
+
+    // =========================================================================
+    // 5. SYNTAX HIGHLIGHTER & EDITOR UX
+    // =========================================================================
+    function escapeHtml(s) {
+      return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    const HL_KW = new Set([
+      'program', 'var', 'begin', 'end', 'function', 'procedure',
+      'if', 'then', 'else', 'while', 'do', 'for', 'to', 'downto',
+      'repeat', 'until', 'div', 'mod', 'and', 'or', 'not',
+      'break', 'continue', 'exit'
+    ]);
+    const HL_TYPES = new Set(['integer', 'real', 'boolean']);
+    const HL_BUILTINS = new Set(['write', 'writeln', 'result', 'true', 'false']);
+
+    function highlightPascal(code) {
+      let out = '';
+      let i = 0;
+      const n = code.length;
+      while (i < n) {
+        const ch = code[i];
+        // Line comment
+        if (ch === '/' && code[i + 1] === '/') {
+          let j = i;
+          while (j < n && code[j] !== '\n') j++;
+          out += `<span class="tok-comment">${escapeHtml(code.slice(i, j))}</span>`;
+          i = j;
+          continue;
+        }
+        // Brace comment
+        if (ch === '{') {
+          let j = i + 1;
+          while (j < n && code[j] !== '}') j++;
+          if (j < n) j++;
+          out += `<span class="tok-comment">${escapeHtml(code.slice(i, j))}</span>`;
+          i = j;
+          continue;
+        }
+        // (* ... *) comment
+        if (ch === '(' && code[i + 1] === '*') {
+          let j = i + 2;
+          while (j < n && !(code[j] === '*' && code[j + 1] === ')')) j++;
+          if (j < n) j += 2;
+          out += `<span class="tok-comment">${escapeHtml(code.slice(i, j))}</span>`;
+          i = j;
+          continue;
+        }
+        // String literal
+        if (ch === "'") {
+          let j = i + 1;
+          while (j < n) {
+            if (code[j] === "'") {
+              if (code[j + 1] === "'") { j += 2; }
+              else { j++; break; }
+            } else if (code[j] === '\n') {
+              break;
+            } else {
+              j++;
+            }
+          }
+          out += `<span class="tok-str">${escapeHtml(code.slice(i, j))}</span>`;
+          i = j;
+          continue;
+        }
+        // Number
+        if (/[0-9]/.test(ch)) {
+          let j = i;
+          while (j < n && /[0-9]/.test(code[j])) j++;
+          if (code[j] === '.' && code[j + 1] !== '.' && /[0-9]/.test(code[j + 1] || '')) {
+            j++;
+            while (j < n && /[0-9]/.test(code[j])) j++;
+          }
+          out += `<span class="tok-num">${code.slice(i, j)}</span>`;
+          i = j;
+          continue;
+        }
+        // Word
+        if (/[A-Za-z_]/.test(ch)) {
+          let j = i;
+          while (j < n && /[A-Za-z0-9_]/.test(code[j])) j++;
+          const word = code.slice(i, j);
+          const low = word.toLowerCase();
+          if (HL_KW.has(low)) out += `<span class="tok-kw">${escapeHtml(word)}</span>`;
+          else if (HL_TYPES.has(low)) out += `<span class="tok-type">${escapeHtml(word)}</span>`;
+          else if (HL_BUILTINS.has(low)) out += `<span class="tok-builtin">${escapeHtml(word)}</span>`;
+          else out += escapeHtml(word);
+          i = j;
+          continue;
+        }
+        // Operators
+        if (code.slice(i, i + 2) === ':=' || code.slice(i, i + 2) === '<>' ||
+            code.slice(i, i + 2) === '<=' || code.slice(i, i + 2) === '>=') {
+          out += `<span class="tok-op">${escapeHtml(code.slice(i, i + 2))}</span>`;
+          i += 2;
+          continue;
+        }
+        if ('+-*/=<>'.includes(ch)) {
+          out += `<span class="tok-op">${escapeHtml(ch)}</span>`;
+          i++;
+          continue;
+        }
+        out += escapeHtml(ch);
+        i++;
+      }
+      if (code.endsWith('\n')) out += '\n';
+      return out;
+    }
+
+    function formatHexDump(bytes) {
+      const lines = [];
+      for (let off = 0; off < bytes.length; off += 16) {
+        const slice = bytes.slice(off, off + 16);
+        const addr = off.toString(16).padStart(6, '0');
+        const hexParts = [];
+        let ascii = '';
+        for (let i = 0; i < 16; i++) {
+          if (i < slice.length) {
+            hexParts.push(slice[i].toString(16).padStart(2, '0'));
+            const c = slice[i];
+            ascii += (c >= 32 && c <= 126) ? String.fromCharCode(c) : '.';
+          } else {
+            hexParts.push('  ');
+            ascii += ' ';
+          }
+          if (i === 7) hexParts.push('');
+        }
+        lines.push(`${addr}:  ${hexParts.join(' ')}  |${ascii}|`);
+      }
+      return lines.join('\n');
+    }
+
+    // =========================================================================
+    // 6. IDE WIRING & RUNTIME EXECUTION
+    // =========================================================================
+    const codeInput = document.getElementById('codeInput');
+    const codeHighlight = document.getElementById('codeHighlight');
+    const gutter = document.getElementById('gutter');
+    const outputBox = document.getElementById('outputBox');
+    const messagesList = document.getElementById('messagesList');
+    const wasmStats = document.getElementById('wasmStats');
+    const compileBadge = document.getElementById('compileBadge');
+    const watView = document.getElementById('watView');
+    const hexView = document.getElementById('hexView');
+    const btnRun = document.getElementById('btnRun');
+    const btnCompile = document.getElementById('btnCompile');
+    const btnDownload = document.getElementById('btnDownload');
+    const btnClear = document.getElementById('btnClear');
+    const exampleSelect = document.getElementById('exampleSelect');
+    const examplePills = document.getElementById('examplePills');
+    const currentFileName = document.getElementById('currentFileName');
+    const cursorPos = document.getElementById('cursorPos');
+    const lineCountEl = document.getElementById('lineCount');
+
+    let lastWasmBytes = null;
+    let lastProgramName = 'program';
+
+    function updateEditorView() {
+      const val = codeInput.value;
+      codeHighlight.innerHTML = highlightPascal(val);
+      const lines = val.split('\n').length;
+      let g = '';
+      for (let i = 1; i <= lines; i++) g += i + (i < lines ? '\n' : '');
+      gutter.textContent = g;
+      lineCountEl.textContent = `${lines} line${lines === 1 ? '' : 's'}`;
+      syncScroll();
+      updateCursorStatus();
+    }
+
+    function syncScroll() {
+      codeHighlight.scrollTop = codeInput.scrollTop;
+      codeHighlight.scrollLeft = codeInput.scrollLeft;
+      gutter.scrollTop = codeInput.scrollTop;
+    }
+
+    function updateCursorStatus() {
+      const pos = codeInput.selectionStart || 0;
+      const before = codeInput.value.slice(0, pos);
+      const lines = before.split('\n');
+      const ln = lines.length;
+      const col = lines[lines.length - 1].length + 1;
+      cursorPos.textContent = `Ln ${ln}, Col ${col}`;
+    }
+
+    function addMessage(text, kind = 'info') {
+      const div = document.createElement('div');
+      div.className = `msg-item ${kind}`;
+      div.textContent = text;
+      messagesList.appendChild(div);
+      messagesList.scrollTop = messagesList.scrollHeight;
+    }
+
+    function appendOutput(text, cls = 'out-line-stdout') {
+      const span = document.createElement('span');
+      span.className = cls;
+      span.textContent = text;
+      outputBox.appendChild(span);
+      outputBox.scrollTop = outputBox.scrollHeight;
+    }
+
+    function compileOnly() {
+      messagesList.innerHTML = '';
+      addMessage('Compiling Pascal source to WebAssembly...', 'info');
+      const t0 = performance.now();
+      try {
+        const result = compilePascalToWasm(codeInput.value);
+        const compileMs = (performance.now() - t0).toFixed(2);
+        lastWasmBytes = result.wasmBytes;
+        lastProgramName = result.programName;
+
+        // Validate module using WebAssembly.validate
+        if (!WebAssembly.validate(lastWasmBytes)) {
+          throw new Error('Internal compiler error: Generated .wasm failed WebAssembly validation.');
+        }
+
+        btnDownload.disabled = false;
+        watView.textContent = result.watText;
+        hexView.textContent = formatHexDump(lastWasmBytes);
+        wasmStats.textContent = `${lastWasmBytes.length} bytes | ${compileMs} ms`;
+        compileBadge.textContent = `Compiled (${lastWasmBytes.length} B)`;
+        compileBadge.className = 'compile-badge ok';
+
+        addMessage(`Compile succeeded: "${result.programName}" -> ${lastWasmBytes.length} bytes (.wasm) in ${compileMs} ms.`, 'ok');
+        addMessage('WebAssembly.validate() passed.', 'ok');
+        return result;
+      } catch (err) {
+        lastWasmBytes = null;
+        btnDownload.disabled = true;
+        compileBadge.textContent = 'Compile Error';
+        compileBadge.className = 'compile-badge err';
+        wasmStats.textContent = 'Build failed';
+        addMessage(err.message, 'err');
+        return null;
+      }
+    }
+
+    async function compileAndRun() {
+      // Switch to Output Box tab so user sees output immediately
+      activateTab('tab-output');
+      outputBox.innerHTML = '';
+
+      const compiled = compileOnly();
+      if (!compiled) {
+        appendOutput(`Compilation failed:\n`, 'out-line-sys');
+        const errText = messagesList.querySelector('.err')?.textContent || 'Unknown error';
+        appendOutput(errText + '\n', 'out-line-err');
+        return;
+      }
+
+      appendOutput(`[Wasm Runtime] Instantiating ${compiled.wasmBytes.length} bytes...\n`, 'out-line-sys');
+
+      let lineBuf = '';
+      let memoryRef = null;
+      const decoder = new TextDecoder();
+
+      function flushLine() {
+        appendOutput(lineBuf + '\n', 'out-line-stdout');
+        lineBuf = '';
+      }
+
+      const imports = {
+        env: {
+          print_i32(val) {
+            lineBuf += String(val | 0);
+          },
+          print_f64(val) {
+            const formatted = Number.isInteger(val) ? val.toFixed(1) : String(Number(val.toPrecision(12)));
+            lineBuf += formatted;
+          },
+          print_bool(val) {
+            lineBuf += val ? 'TRUE' : 'FALSE';
+          },
+          print_str(ptr, len) {
+            const bytes = new Uint8Array(memoryRef.buffer, ptr, len);
+            lineBuf += decoder.decode(bytes);
+          },
+          print_ln() {
+            flushLine();
+          }
+        }
+      };
+
+      const t0 = performance.now();
+      try {
+        const { instance } = await WebAssembly.instantiate(compiled.wasmBytes, imports);
+        memoryRef = instance.exports.memory;
+        instance.exports.main();
+        if (lineBuf.length > 0) flushLine();
+        const runMs = (performance.now() - t0).toFixed(2);
+        appendOutput(`\n[Program exited normally in ${runMs} ms]\n`, 'out-line-ok');
+        addMessage(`Execution completed in ${runMs} ms.`, 'ok');
+      } catch (err) {
+        if (lineBuf.length > 0) flushLine();
+        appendOutput(`\nWebAssembly Runtime Trap: ${err.message}\n`, 'out-line-err');
+        addMessage(`Runtime error: ${err.message}`, 'err');
+      }
+    }
+
+    function activateTab(tabId) {
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.tab === tabId);
+      });
+      document.querySelectorAll('.tab-panel').forEach(p => {
+        p.classList.toggle('active', p.id === tabId);
+      });
+    }
+
+    function loadExample(id) {
+      const ex = EXAMPLES.find(e => e.id === id) || EXAMPLES[0];
+      exampleSelect.value = ex.id;
+      currentFileName.textContent = ex.file;
+      codeInput.value = ex.code;
+      updateEditorView();
+      document.querySelectorAll('.pill-btn').forEach(p => {
+        p.classList.toggle('active', p.dataset.id === ex.id);
+      });
+    }
+
+    // Populate Examples UI
+    for (const ex of EXAMPLES) {
+      const opt = document.createElement('option');
+      opt.value = ex.id;
+      opt.textContent = ex.name;
+      exampleSelect.appendChild(opt);
+
+      const pill = document.createElement('button');
+      pill.className = 'pill-btn';
+      pill.dataset.id = ex.id;
+      pill.textContent = ex.name.replace(/^\d+\.\s*/, '');
+      pill.addEventListener('click', () => {
+        loadExample(ex.id);
+        compileAndRun();
+      });
+      examplePills.appendChild(pill);
+    }
+
+    // Event Listeners
+    codeInput.addEventListener('input', updateEditorView);
+    codeInput.addEventListener('scroll', syncScroll);
+    codeInput.addEventListener('keyup', updateCursorStatus);
+    codeInput.addEventListener('click', updateCursorStatus);
+
+    // Tab indentation inside editor
+    codeInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const start = codeInput.selectionStart;
+        const end = codeInput.selectionEnd;
+        codeInput.value = codeInput.value.slice(0, start) + '  ' + codeInput.value.slice(end);
+        codeInput.selectionStart = codeInput.selectionEnd = start + 2;
+        updateEditorView();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        compileAndRun();
+      } else if (e.key === 'F9') {
+        e.preventDefault();
+        compileOnly();
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'F9') {
+        e.preventDefault();
+        compileOnly();
+      }
+    });
+
+    btnRun.addEventListener('click', compileAndRun);
+    btnCompile.addEventListener('click', compileOnly);
+    btnClear.addEventListener('click', () => {
+      outputBox.innerHTML = '';
+    });
+
+    btnDownload.addEventListener('click', () => {
+      if (!lastWasmBytes) return;
+      const blob = new Blob([lastWasmBytes], { type: 'application/wasm' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${lastProgramName.toLowerCase()}.wasm`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    exampleSelect.addEventListener('change', (e) => {
+      loadExample(e.target.value);
+    });
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => activateTab(btn.dataset.tab));
+    });
+
+    // Initialize with first example
+    loadExample(EXAMPLES[0].id);
+  </script>
+</body>
+</html>
